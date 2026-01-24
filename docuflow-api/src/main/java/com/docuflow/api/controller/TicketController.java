@@ -1,5 +1,6 @@
 package com.docuflow.api.controller;
 
+import com.docuflow.api.dto.TicketRequest; // <--- This was missing!
 import com.docuflow.api.entity.Ticket;
 import com.docuflow.api.repository.TicketRepository;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -12,10 +13,11 @@ import java.time.LocalDateTime;
 public class TicketController {
 
     private final TicketRepository ticketRepository;
-    private final KafkaTemplate<String, String> kafkaTemplate;
+    // We updated this to use TicketRequest instead of String
+    private final KafkaTemplate<String, TicketRequest> kafkaTemplate;
 
-    // Constructor Injection: Spring gives us both the Database and Kafka tools here
-    public TicketController(TicketRepository ticketRepository, KafkaTemplate<String, String> kafkaTemplate) {
+    // Constructor Injection
+    public TicketController(TicketRepository ticketRepository, KafkaTemplate<String, TicketRequest> kafkaTemplate) {
         this.ticketRepository = ticketRepository;
         this.kafkaTemplate = kafkaTemplate;
     }
@@ -30,13 +32,16 @@ public class TicketController {
         ticket.setCreatedAt(LocalDateTime.now());
         Ticket savedTicket = ticketRepository.save(ticket);
 
-        // 2. Send to Kafka
-        kafkaTemplate.send("docuflow.generation.requests", "Ticket ID: " + savedTicket.getId());
+        // 2. Create the DTO (Data Transfer Object)
+        TicketRequest message = new TicketRequest(savedTicket.getId(), userId, "INVOICE");
+
+        // 3. Send the OBJECT to Kafka
+        kafkaTemplate.send("docuflow.generation.requests", message);
 
         return savedTicket;
     }
 
-    // GET: Read a Ticket (This is what was missing!)
+    // GET: Read a Ticket
     @GetMapping("/{id}")
     public Ticket getTicket(@PathVariable Long id) {
         return ticketRepository.findById(id)
